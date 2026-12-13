@@ -472,53 +472,16 @@ function login(){
  if(!auth)return alert('Staff sign-in is not connected yet.')
  showStaffForm('login')
 }
-function passwordTools(field,holder){
- const toggle=document.createElement('button'),copy=document.createElement('button'),msg=document.createElement('span')
- toggle.type=copy.type='button'
- toggle.textContent='Show password';copy.textContent='Copy password'
- toggle.setAttribute('aria-pressed','false')
- msg.setAttribute('role','status')
- toggle.onclick=()=>{
-  const reveal=field.type==='password'
-  field.type=reveal?'text':'password'
-  toggle.textContent=reveal?'Hide password':'Show password'
-  toggle.setAttribute('aria-pressed',String(reveal))
- }
- copy.onclick=async()=>{
-  if(!field.value){msg.textContent='Enter a password first.';return}
-  try{await navigator.clipboard.writeText(field.value);msg.textContent='Password copied.'}
-  catch{msg.textContent='Use Show password to copy it manually.'}
- }
- field.addEventListener('input',()=>{msg.textContent=''})
- holder.append(toggle,copy,msg)
-}
-function newStaffReceipt(username,access,password){
- if(role!=='Admin'||!token||!dlg.open)return
- dlg.innerHTML='<h2>Staff account created</h2><p><strong id=newUser></strong> · <span id=newRole></span></p><label>Password<input readonly id=newPass type=password autocomplete=off></label><div class=line id=passTools></div><p>Save this login privately before you close this window. You won’t be able to view the password again.</p><button class=cta id=finishStaff>Done</button>'
- $('#newUser').textContent=username
- $('#newRole').textContent=access
- const field=$('#newPass')
- field.value=password
- passwordTools(field,$('#passTools'))
- $('#finishStaff').onclick=()=>dlg.close()
- dlg.onclose=()=>{field.value='';dlg.innerHTML='';dlg.onclose=null}
- $('#finishStaff').focus()
-}
 function showStaffForm(mode){
  const newAccount=mode!=='login'
  dlg.innerHTML='<h2>'+({login:'Staff sign-in',setup:'Set up administrator',add:'Add staff member'})[mode]+'</h2><form id=staffForm><label>Username<input required autocomplete=username autocapitalize=none autocorrect=off spellcheck=false name=handle minlength=3 maxlength=32></label><label>Password<input required name=pass type=password minlength=12 maxlength=120 autocomplete="'+(newAccount?'new-password':'current-password')+'"></label>'+(newAccount?'<p>Use at least 12 characters and a unique password.</p>':'')+(mode==='setup'?'<label>One-time setup key<input required type=password autocomplete=off name=setup></label>':'')+(mode==='add'?'<label>Access<select name=access>'+roles.slice(0,5).map(r=>'<option>'+r+'</option>').join('')+'</select></label>':'')+'<p id=problem role=alert></p><div class=line><button class=cta>'+(newAccount?'Create account':'Sign in')+'</button><button type=button onclick="dlg.close()">Cancel</button></div></form>'
  dlg.onclose=()=>{dlg.innerHTML='';dlg.onclose=null}
  dlg.showModal()
  const f=$('#staffForm')
- if(mode==='add'){
- const tools=document.createElement('div');tools.className='line'
- f.elements.pass.closest('label').after(tools)
- passwordTools(f.elements.pass,tools)
- }
  f.onsubmit=async e=>{
   e.preventDefault()
-  const problem=$('#problem'),button=f.querySelector('button.cta')
-  button.disabled=true;for(const el of f.elements)el.disabled=true;problem.textContent='Please wait…'
+  const problem=$('#problem'),button=f.querySelector('button')
+  button.disabled=true;problem.textContent='Please wait…'
   try{
    const email=staffAddress(f.elements.handle.value),password=f.elements.pass.value
    if(mode==='login')await auth.signInWithEmailAndPassword(email,password)
@@ -528,20 +491,14 @@ function showStaffForm(mode){
     if(!signup.ok)throw Error('Cannot create this username. Choose a different one.')
     await api('provision',{target:created.idToken,role:mode==='setup'?'Admin':f.elements.access.value,setup:f.elements.setup?.value})
     if(mode==='setup'){history.replaceState(null,'',location.pathname);await auth.signInWithEmailAndPassword(email,password)}
-    else {
-     const assigned=f.elements.access.value
-     f.reset()
-     if(f.isConnected)newStaffReceipt(email.split('@')[0],assigned,password)
-     await poll(true)
-     return
-    }
+    else await poll(true)
    }
    f.reset();dlg.close()
-  }catch(err){for(const el of f.elements)el.disabled=false;problem.textContent=mode==='login'?'Sign-in failed. Check your username and password.':'Account was not activated. Check your permissions and try a different username.'}
+  }catch(err){button.disabled=false;problem.textContent=mode==='login'?'Sign-in failed. Check your username and password.':'Account was not activated. Check your permissions and try a different username.'}
  }
 }
 function staffPanel(){
- return '<section><h2>Staff access</h2><p>New passwords can be shown and copied during account creation only.</p>'+btn('Add staff member',"showStaffForm('add')",'cta')+Object.entries(d.staff||{}).filter(([uid,x])=>/^[A-Za-z0-9_-]+$/.test(uid)&&x.role!=='Disabled').map(([uid,x])=>'<div class=row><b>'+esc(x.user)+'</b>'+esc(x.role)+(x.role==='Admin'?'':btn('Disable',"disableStaff('"+uid+"')"))+'</div>').join('')+'</section><section><h2>Registration '+(d.open?'open':'closed')+'</h2>'+btn(d.open?'Close registration':'Open registration','toggleRegistration()')+'</section>'
+ return '<section><h2>Staff access</h2>'+btn('Add staff member',"showStaffForm('add')",'cta')+Object.entries(d.staff||{}).filter(([uid,x])=>/^[A-Za-z0-9_-]+$/.test(uid)&&x.role!=='Disabled').map(([uid,x])=>'<div class=row><b>'+esc(x.user)+'</b>'+esc(x.role)+(x.role==='Admin'?'':btn('Disable',"disableStaff('"+uid+"')"))+'</div>').join('')+'</section><section><h2>Registration '+(d.open?'open':'closed')+'</h2>'+btn(d.open?'Close registration':'Open registration','toggleRegistration()')+'</section>'
 }
 async function disableStaff(uid){
  if(!confirm('Disable access for '+d.staff[uid].user+'?'))return
