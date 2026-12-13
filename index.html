@@ -77,7 +77,8 @@ let d=empty(),role='Parent',page='Register',k=0,id=null,slot=-1,only=false,histo
 const j=()=>Number(role.slice(-1))||1,keys=(n,r)=>range(lens[n]).map(i=>['p'+r,'h'+r,'s','t'][n]+i),misses=['Short','Out Side','Out Back'],vals=(p,n,r)=>keys(n,r).map(x=>n===2&&misses.includes(p[x])?0:p[x]??null),count=a=>a.filter(x=>x!=null).length,sum=a=>a.reduce((s,x)=>s+(x||0),0),all=(p,r)=>skills.flatMap((_,n)=>vals(p,n,r)),score=(p,r)=>count(all(p,r))===19?sum(all(p,r)):null,avg=p=>judges.every(r=>score(p,r)!=null)?+(sum(judges.map(r=>score(p,r)))/3).toFixed(2):null,find=i=>d.players.find(p=>p.id==i),btn=(s,a,c='')=>'<button class="'+c+'" onclick="'+a+'">'+s+'</button>',checked=x=>x?' checked':'',check=(l,x,a)=>'<label><input type=checkbox '+checked(x)+' onchange="'+a+'"> '+l+'</label>',bar=(a,b)=>'<div class=track><div style="width:'+100*a/(b||1)+'%"></div></div>'
 function local(){try{localStorage.setItem(key,JSON.stringify(d));$('#status').textContent='Saved on this device'}catch{$('#status').textContent='Unsaved • storage unavailable'}}
 if(demo){local();onstorage=e=>{if(e.key===key){if(!e.newValue)return;let old=d.season;d=JSON.parse(e.newValue);if(d.season!==old)resetView();else refresh()}}}
-function go(s){page=s;slot=-1;only=false;query='';scrollTo(0,0);render()}
+const basicView=()=>role==='Basics'||page==='Basics';
+function go(s){if(s==='Basics'||s==='Score'){k=s==='Basics'||role==='Basics'?2:0;jumpOpen=false;historyStack=[];id=null;}page=s;slot=-1;only=false;query='';scrollTo(0,0);render()}
 function changeRole(s){jumpTarget=null;sortField="id";direction=1;detailed=true;jumpOpen=false;id=null;role=s;k=s==='Basics'?2:0;historyStack=[];go(s==='Parent'?'Register':s==='Desk'?'Desk':s==='Admin'?'Admin':'Score')}
 function refresh(){if(!dlg.open&&page!=='Register'&&page!=='Admin'&&!$('input:focus'))render()}
 const styles=['Overhand','Underhand']
@@ -88,7 +89,7 @@ function currentStyle(p,a){
  return nextStyle.get(p.id)||range(a).reverse().map(i=>p['style'+i]).find(Boolean)||''
 }
 function setStyle(n){
- if(role!=='Basics'||k!==2)return
+ if(!basicView()||k!==2)return
  const p=find(id),a=slot<0?vals(p,2,1).indexOf(null):slot
  if(a<0)return
  if(p['s'+a]!=null){
@@ -99,7 +100,7 @@ function styleBar(p,a){
  const selected=currentStyle(p,a)
  return '<div class=stylebar><strong>'+(a<0?'Select an attempt to edit':'Serve '+(a+1)+' of 10')+'</strong>'+styles.map((s,n)=>'<button class="'+s+'" aria-pressed="'+(selected===s)+'" '+(a<0?'disabled':'')+' onclick="setStyle('+n+')">'+s+'</button>').join('')+'</div>'
 }
-function write(i,x,v,hand){let p=find(i);if(!p)return;p[x]=v;if(hand!==undefined)p['style'+x.slice(1)]=hand;if(demo)local();else queue({i,x,v,hand});render()}
+function write(i,x,v,hand){let p=find(i);if(!p)return;p[x]=v;if(hand!==undefined)p['style'+x.slice(1)]=hand;if(demo)local();else queue({i,x,v,hand,basics:basicView()});render()}
 function pick(i,a=-1){id=i;slot=a;render()}
 function put(v,override){
  let p=find(id);if(!p)return
@@ -117,12 +118,12 @@ const recognition=['Technique','Coachability','Effort']
 function flagKey(r,a){return r==='b'?['bflag2','bCoach','bEffort'][a]:r+'flag'+a}
 function noteLabel(p,r){return 'Notes'+(p[r+'note']||recognition.some((_,a)=>p[flagKey(r,a)])?' •':'')}
 function notes(i){
- const p=find(i),r=role==='Basics'?'b':j()
+ const p=find(i),r=basicView()?'b':j()
  dlg.innerHTML='<h2>#'+i+' · '+role+'</h2>'+recognition.map((l,a)=>check(l,p[flagKey(r,a)],'')).join('')+'<label>Notes<textarea rows=4>'+esc(p[r+'note'])+'</textarea></label>'+btn('Save','saveNotes('+i+')','cta')+btn('Cancel','dlg.close()')
  dlg.showModal()
 }
 function saveNotes(i){
- const r=role==='Basics'?'b':j()
+ const r=basicView()?'b':j()
  dlg.querySelectorAll('[type=checkbox]').forEach((el,a)=>write(i,flagKey(r,a),el.checked))
  write(i,r+'note',dlg.querySelector('textarea').value);dlg.close()
 }
@@ -144,7 +145,7 @@ function jumpSheet(){
 function pickJump(i){jumpTarget=i;render()}
 function recordJump(value){
  const p=find(jumpTarget)
- if(!jumpOpen||page!=='Score'||role!=='Basics'||!p||folded.has(groupKey(divisionOf(p))))return
+ if(!jumpOpen||!basicView()||!p||folded.has(groupKey(divisionOf(p))))return
  if(value!==null&&(!Number.isInteger(value)||value<0||value>30))return
  write(p.id,'jump',value===null?'':String(value))
 }
@@ -160,19 +161,19 @@ function attemptLabel(p,n,t,v,compact=false){
  if(!misses.includes(reason))return String(v)+label
  return (compact?'0<span class=reason>'+['Short','Side','Back'][misses.indexOf(reason)]+'</span>':'0 Miss ('+reason+')')+label
 }
-function serve(i){if(role==='Basics'&&k===2)put([...misses,1,2][i])}
+function serve(i){if(basicView()&&k===2)put([...misses,1,2][i])}
 const folded=new Set(),opened=new Set()
 const divisionOf=p=>Number(p.division??Math.floor(Number(p.id)/100))
 function ordered(players){return [...players].sort((a,b)=>divisionOf(a)-divisionOf(b)||a.id-b.id)}
 function groupKey(n){return [d.season,role,page,n].join(':')}
 function fold(n,hide){
  if(hide)folded.add(groupKey(n));else folded.delete(groupKey(n))
- if(page==='Score'&&hide&&find(id)&&divisionOf(find(id))===n){slot=-1;id=null}
+ if((page==='Score'||page==='Basics')&&hide&&find(id)&&divisionOf(find(id))===n){slot=-1;id=null}
 }
 function flipGroup(el,n){
  const hide=el.getAttribute('aria-expanded')==='true'
  fold(n,hide)
- if(page==='Score'){render();return}
+ if(page==='Score'||page==='Basics'){render();return}
  for(const item of document.querySelectorAll('.ageHead[data-div="'+n+'"]')){item.setAttribute('aria-expanded',String(!hide));item.nextElementSibling.hidden=hide}
 }
 function groupAll(hide){
@@ -180,7 +181,7 @@ function groupAll(hide){
   fold(Number(el.dataset.div),hide)
   el.setAttribute('aria-expanded',String(!hide));el.nextElementSibling.hidden=hide
  }
- if(page==='Score')render()
+ if(page==='Score'||page==='Basics')render()
 }
 function playerDetail(p){
  const ref=groupKey('player'+p.id)
@@ -204,8 +205,8 @@ function grouped(players,row,complete,scope=''){
   return '<button class=ageHead data-div="'+n+'" aria-expanded="'+!hide+'" aria-controls="age'+scope+'-'+n+'" onclick="flipGroup(this,'+n+')"><strong>'+n+'U</strong><span>'+caption+'</span></button><div id="age'+scope+'-'+n+'" '+(hide?'hidden':'')+'>'+(scope==='results'?resultTable(ps,n):ps.map(row).join(''))+'</div>'
  }).join('')
 }
-function scoring(){if(role==='Basics'&&jumpOpen)return jumpSheet()
-let list=ordered(d.players),b=role==='Basics',ns=b?[2]:j()===3?[0,1,3]:[0,1],length=lens[k],complete=p=>count(vals(p,k,j()))===length,done=list.filter(complete).length
+function scoring(){if(basicView()&&jumpOpen)return jumpSheet()
+let list=ordered(d.players),b=basicView(),ns=b?[2]:j()===3?[0,1,3]:[0,1],length=lens[k],complete=p=>count(vals(p,k,j()))===length,done=list.filter(complete).length
 const visible=list.filter(p=>(!only||!complete(p))&&!folded.has(groupKey(divisionOf(p))))
 if(!visible.includes(find(id))){slot=-1;id=visible.find(p=>!complete(p))?.id??visible[0]?.id}
 let p=find(id),a=!p?-1:slot<0?vals(p,k,j()).indexOf(null):slot
@@ -436,15 +437,16 @@ async function activateYear(){
  pending++;rev++
  try{await api('season',{year:y})}catch(e){alert(e.message)}finally{pending--;await poll()}
 }
-function admin(){return '<h1>Administration</h1>'+staffPanel()+monitorPanel()+seasonPanel()+'<section><label>Monitor announcement<input id=msg maxlength=120 value="'+esc(d.msg)+'"></label>'+btn('Update monitor',"if(demo){d.msg=$('#msg').value;local()}else queue({msg:$('#msg').value})",'cta')+'</section><section>'+btn('Results CSV','csv()')+' '+btn('Export to Google Sheets','exportSheet()')+'<div id=output></div></section>'+grouped(d.players,p=>playerDetail(p)+p.id+' · '+esc(p.name)+'</summary>'+(p.v||[]).map((v,i)=>'<p>'+fields[i]+' • '+esc(v)+'</p>').join('')+'</details>')}
+function admin(){return '<h1>Administration</h1>'+staffPanel()+monitorPanel()+seasonPanel()+'<section><label>Monitor announcement<input id=msg maxlength=120 value="'+esc(d.msg)+'"></label>'+btn('Update monitor',"if(demo){d.msg=$('#msg').value;local()}else queue({msg:$('#msg').value})",'cta')+'</section><section>'+btn('Results CSV','csv()')+' '+btn('Export to Google Sheets','exportSheet()')+'<div id=output></div></section>'+grouped(d.players,p=>playerDetail(p)+p.id+' · '+esc(p.name)+'</summary>'+(p.v||[]).map((v,i)=>'<p>'+fields[i]+' • '+esc(v)+'</p>').join('')+'<button style="color:#a11" onclick="deletePlayer('+p.id+')">Delete player</button></details>')}
+async function deletePlayer(i){if(role!=='Admin'||pending)return;const p=find(i);if(!p||!confirm('Permanently delete #'+i+' '+p.name+' and all their scores?'))return;pending++;rev++;try{await api('deletePlayer',{i,name:p.name});d.players=d.players.filter(x=>x.id!==i);render()}catch(e){alert('Deletion unconfirmed: '+e.message)}finally{pending--;await poll(true)}}
 function rows(d){return [['Number','Name','Paid','Judge 1','Judge 2','Judge 3','Average','Height','Jump',...judges.flatMap(r=>[...keys(0,r),...keys(1,r),r+'flag0',r+'flag1',r+'flag2',r+'note']),...keys(2,1),'t0','Overhand','Underhand','Basics technique','Basics coachability','Basics effort','Basics notes',...range(10).map(i=>'Serve '+(i+1)+' type'),...range(10).map(i=>'Serve '+(i+1)+' miss')],...d.players.map(p=>[p.id,p.name,!!p.paid,...judges.map(r=>score(p,r)),avg(p),p.height,hasJump(p)&&Number.isFinite(Number(p.jump))?Number(p.jump):p.jump,...judges.flatMap(r=>[...vals(p,0,r),...vals(p,1,r),...range(3).map(i=>!!p[r+'flag'+i]),p[r+'note']]),...vals(p,2,1),p.t0,...range(3).map(i=>!!p['bflag'+i]||(i<2&&range(10).some(t=>p['style'+t]===['Overhand','Underhand'][i]))),!!p.bCoach,!!p.bEffort,p.bnote,...range(10).map(i=>p['style'+i]||''),...keys(2,1).map(x=>misses.includes(p[x])?p[x]:'')])]}
 function csv(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows(d).map(row=>row.map(x=>'"'+String(x??'').replace(/^\s*[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv'}));a.download='Twisters-'+yearLabel(d.season)+'.csv';a.click()}
 function render(){
  const offsets=new Map(Array.from(document.querySelectorAll('.tableScroll'),el=>[el.dataset.scope,[el.scrollLeft,el.scrollTop]]))
- document.body.className=page==='Monitor'?'tv':page!=='Register'&&role.startsWith('Judge ')?'judge j'+j():'';$('#mode').textContent=(demo?'Practice • fictional data':role)+' • '+yearLabel(d.season);$('#account').innerHTML=btn(token?'Sign out':'Staff login','login()','cta')
-let pages=role==='Parent'?['Register','Monitor']:role==='Desk'?['Desk']:role==='Basics'?['Score']:role==='Admin'?['Admin','Desk','Results','Progress','Monitor']:['Score','Progress','Results']
+ document.body.className=page==='Monitor'?'tv':page!=='Register'&&!basicView()&&role.startsWith('Judge ')?'judge j'+j():'';$('#mode').textContent=(demo?'Practice • fictional data':role)+' • '+yearLabel(d.season);$('#account').innerHTML=btn(token?'Sign out':'Staff login','login()','cta')
+let pages=role==='Parent'?['Register','Monitor']:role==='Desk'?['Desk']:role==='Basics'?['Score']:role==='Admin'?['Admin','Desk','Results','Progress','Monitor']:['Score','Basics','Progress','Results']
 
-$('nav').innerHTML=pages.map(s=>btn(s,"go('"+s+"')",s===page?'on':'')).join('');$('footer').innerHTML='';main.innerHTML=({Score:scoring,Register:registration,Monitor:monitor,Desk:desk,Admin:admin,Progress:progress,Results:results})[page]();if(page==='Desk')filterDesk()
+$('nav').innerHTML=pages.map(s=>btn(s,"go('"+s+"')",s===page?'on':'')).join('');$('footer').innerHTML='';main.innerHTML=({Score:scoring,Basics:scoring,Register:registration,Monitor:monitor,Desk:desk,Admin:admin,Progress:progress,Results:results})[page]();if(page==='Desk')filterDesk()
  if(page==='Results')for(const el of document.querySelectorAll('.tableScroll')){const pos=offsets.get(el.dataset.scope);if(pos){el.scrollLeft=pos[0];el.scrollTop=pos[1]}}
 }
 if(demo)render()
